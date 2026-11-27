@@ -135,10 +135,13 @@ function Install-FaceScanner {
     $desk = if ($env:FS_DESKTOP) { $env:FS_DESKTOP } else { [Environment]::GetFolderPath("Desktop") }
     $ws = New-Object -ComObject WScript.Shell
     function Link($name, $target, $dir, $icon) {
-        $l = $ws.CreateShortcut((Join-Path $desk "$name.lnk"))
+        # WScript.Shell ใช้ชื่อไฟล์ภาษาไทยไม่ได้: สร้างด้วยชื่ออังกฤษแล้วเปลี่ยนชื่อทีหลัง
+        $tmpLnk = Join-Path $desk ("fs-" + [guid]::NewGuid().ToString("N") + ".lnk")
+        $l = $ws.CreateShortcut($tmpLnk)
         $l.TargetPath = $target; $l.WorkingDirectory = $dir
         if ($icon) { $l.IconLocation = $icon }
         $l.Save()
+        Move-Item -LiteralPath $tmpLnk -Destination (Join-Path $desk "$name.lnk") -Force
     }
     function Web-Link() {
         [IO.File]::WriteAllText((Join-Path $desk "FaceScanner เว็บหลังบ้าน.url"), "[InternetShortcut]`r`nURL=$Url/`r`nIconFile=shell32.dll`r`nIconIndex=13`r`n")
@@ -154,7 +157,7 @@ function Install-FaceScanner {
             try { & $spy -m app.cli make-cert } finally { Pop-Location }
             if ($LASTEXITCODE -ne 0) { Fail "สร้างใบรับรอง https ไม่สำเร็จ" }
         }
-        Write-Bat (Join-Path $srv "เปิดเซิร์ฟเวอร์.bat") "title FaceScanner Server (ห้ามปิดหน้าต่างนี้)`n.venv\Scripts\python -m app.serve`npause`n"
+        Write-Bat (Join-Path $srv "start-server.bat") "title FaceScanner Server (ห้ามปิดหน้าต่างนี้)`n.venv\Scripts\python -m app.serve`npause`n"
         Say ""
         Say "ให้เบราว์เซอร์ในเครื่องนี้เชื่อใบรับรองของเซิร์ฟเวอร์ จะได้ไม่ขึ้นหน้าเตือนว่าไม่ปลอดภัย" "White"
         Say "Windows จะถามยืนยันอีกครั้ง ให้กด Yes (ใบรับรองนี้สร้างในเครื่องนี้เอง ใช้กับเซิร์ฟเวอร์นี้เท่านั้น)"
@@ -166,7 +169,7 @@ function Install-FaceScanner {
         $up = $false
         try { $null = & curl.exe -sk --max-time 2 "$Url/health"; $up = ($LASTEXITCODE -eq 0) } catch {}
         if (-not $up) {
-            Start-Process (Join-Path $srv "เปิดเซิร์ฟเวอร์.bat") -WorkingDirectory $srv -WindowStyle Minimized
+            Start-Process (Join-Path $srv "start-server.bat") -WorkingDirectory $srv -WindowStyle Minimized
             for ($i = 0; $i -lt 40 -and -not $up; $i++) {
                 Start-Sleep -Milliseconds 750
                 try { $null = & curl.exe -sk --max-time 2 "$Url/health"; $up = ($LASTEXITCODE -eq 0) } catch {}
@@ -188,11 +191,11 @@ function Install-FaceScanner {
     Say ""
     Say "============================================================" "Green"
     if ($role -eq "all") {
-        Write-Bat (Join-Path $Root "เริ่มงาน.bat") @"
+        Write-Bat (Join-Path $Root "start.bat") @"
 title FaceScanner
 curl -sk --max-time 2 $Url/health >nul 2>&1 && goto up
 echo กำลังเปิดเซิร์ฟเวอร์...
-start "FaceScanner Server" /min "%~dp0server\เปิดเซิร์ฟเวอร์.bat"
+start "FaceScanner Server" /min "%~dp0server\start-server.bat"
 for /l %%i in (1,1,40) do (
   timeout /t 1 /nobreak >nul
   curl -sk --max-time 2 $Url/health >nul 2>&1 && goto up
@@ -203,8 +206,8 @@ cd /d "%~dp0scanner"
 .venv\Scripts\python run_scanner.py
 if errorlevel 1 pause
 "@
-        Link "FaceScanner เริ่มงาน" (Join-Path $Root "เริ่มงาน.bat") $Root "shell32.dll,137"
-        Link "FaceScanner ลงทะเบียนใบหน้า" (Join-Path $scn "ลงทะเบียนใบหน้า.bat") $scn "shell32.dll,269"
+        Link "FaceScanner เริ่มงาน" (Join-Path $Root "start.bat") $Root "shell32.dll,137"
+        Link "FaceScanner ลงทะเบียนใบหน้า" (Join-Path $scn "enroll.bat") $scn "shell32.dll,269"
         Web-Link
         Say " ติดตั้งเสร็จแล้ว บนหน้าจอ (Desktop) มีปุ่ม:" "Green"
         Say "   FaceScanner เริ่มงาน          กดทุกเช้า: เปิดเซิร์ฟเวอร์และจอสแกนในครั้งเดียว"
@@ -214,7 +217,7 @@ if errorlevel 1 pause
         Say " ขั้นต่อไป: เปิดเว็บหลังบ้าน (กำลังเปิดให้) ตั้งบัญชีผู้ดูแล > นำเข้านักเรียน > ตั้งเวลาเช็กชื่อ"
         if (-not $env:FS_NO_BROWSER) { Start-Process "$Url/" }
     } elseif ($role -eq "server") {
-        Link "FaceScanner เซิร์ฟเวอร์" (Join-Path $srv "เปิดเซิร์ฟเวอร์.bat") $srv "shell32.dll,15"
+        Link "FaceScanner เซิร์ฟเวอร์" (Join-Path $srv "start-server.bat") $srv "shell32.dll,15"
         Web-Link
         $ips = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notmatch "^(127|169\.254)\." }).IPAddress -join ", "
         Say " ติดตั้งเสร็จแล้ว เซิร์ฟเวอร์เปิดอยู่ (หน้าต่างย่อไว้ ห้ามปิด)" "Green"
@@ -223,8 +226,8 @@ if errorlevel 1 pause
         Say "   ถ้า Windows ถามเรื่องไฟร์วอลล์ ให้กดอนุญาต (Private network)"
         if (-not $env:FS_NO_BROWSER) { Start-Process "$Url/" }
     } else {
-        Link "FaceScanner เปิดสแกน" (Join-Path $scn "เปิดสแกน.bat") $scn "shell32.dll,137"
-        Link "FaceScanner ลงทะเบียนใบหน้า" (Join-Path $scn "ลงทะเบียนใบหน้า.bat") $scn "shell32.dll,269"
+        Link "FaceScanner เปิดสแกน" (Join-Path $scn "scan.bat") $scn "shell32.dll,137"
+        Link "FaceScanner ลงทะเบียนใบหน้า" (Join-Path $scn "enroll.bat") $scn "shell32.dll,269"
         Say " ติดตั้งเสร็จแล้ว บนหน้าจอ (Desktop) มีปุ่ม:" "Green"
         Say "   FaceScanner เปิดสแกน          เปิดจอสแกน (กล้องเปิดเอง กด q เพื่อปิด)"
         Say "   FaceScanner ลงทะเบียนใบหน้า   ลงทะเบียนนักเรียนด้วยกล้องเครื่องนี้"

@@ -226,8 +226,8 @@ def write_bat(name: str, body: str) -> None:
 
 
 def write_shortcuts() -> None:
-    write_bat("เปิดสแกน.bat", "title FaceScanner\n.venv\\Scripts\\python run_scanner.py %*\nif errorlevel 1 pause\n")
-    write_bat("ลงทะเบียนใบหน้า.bat", """title ลงทะเบียนใบหน้า
+    write_bat("scan.bat", "title FaceScanner\n.venv\\Scripts\\python run_scanner.py %*\nif errorlevel 1 pause\n")
+    write_bat("enroll.bat", """title ลงทะเบียนใบหน้า
 echo ลงทะเบียนใบหน้านักเรียน (ต้องมีใบยินยอมก่อน)
 echo.
 set /p USERNAME_=ชื่อผู้ใช้ของผู้ดูแลระบบ (ที่ใช้เข้าเว็บ):
@@ -245,7 +245,7 @@ if "%DOC%"=="" (
 )
 goto again
 """)
-    write_bat("วัดความแม่น.bat", "title วัดความแม่น\n.venv\\Scripts\\python accuracy_report.py\npause\n")
+    write_bat("accuracy.bat", "title วัดความแม่น\n.venv\\Scripts\\python accuracy_report.py\npause\n")
 
 
 def main() -> None:
@@ -273,9 +273,9 @@ def main() -> None:
     write_shortcuts()
     say("\n" + "=" * 60)
     say(" ติดตั้งเสร็จแล้ว ในโฟลเดอร์นี้มีปุ่มลัด:")
-    say("   ลงทะเบียนใบหน้า.bat   ลงทะเบียนนักเรียนด้วยกล้องของเครื่องนี้")
-    say("   เปิดสแกน.bat          เปิดจอสแกนหน้าประตู (กด q เพื่อปิด, d ดูคะแนน)")
-    say("   วัดความแม่น.bat       สรุปผลหลังทดลองแบบติดป้าย (ดู README)")
+    say("   enroll.bat     ลงทะเบียนนักเรียนด้วยกล้องของเครื่องนี้")
+    say("   scan.bat       เปิดจอสแกนหน้าประตู (กด q เพื่อปิด, d ดูคะแนน)")
+    say("   accuracy.bat   สรุปผลหลังทดลองแบบติดป้าย (ดู README)")
     say("=" * 60)
 
 

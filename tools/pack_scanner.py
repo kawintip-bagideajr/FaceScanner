@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "scanner"
 OUT = ROOT / "dist" / "FaceScanner-scanner.zip"
 SKIP_DIRS = {".venv", "data", "__pycache__", ".pytest_cache", "tests"}
-SKIP_FILES = {"config.json", "เปิดสแกน.bat", "ลงทะเบียนใบหน้า.bat", "วัดความแม่น.bat"}
+SKIP_FILES = {"config.json", "scan.bat", "enroll.bat", "accuracy.bat"}
 
 
 def main() -> None:
