@@ -5,8 +5,14 @@
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
+import os
+import re
+import shutil
+import socket
+import subprocess
 import ssl
 import sys
 from pathlib import Path
@@ -77,19 +83,21 @@ def fetch_ca(base: str) -> bool:
     return True
 
 
-def setup_server(cfg: dict) -> str:
+def setup_server(cfg: dict, preset: str | None = None) -> str:
     say("\n1) เซิร์ฟเวอร์")
     say("   พิมพ์ชื่อเครื่องหรือ IP ของคอมที่เปิดเซิร์ฟเวอร์ เช่น DESKTOP-6AP1UAP หรือ 192.168.1.120")
     old = cfg.get("api_url", "")
     old = "" if "127.0.0.1" in old or "localhost" in old else urlparse(old).hostname or ""
     while True:
-        base = normalize(ask("   ชื่อหรือ IP เซิร์ฟเวอร์", old))
+        base = normalize(preset) if preset else normalize(ask("   ชื่อหรือ IP เซิร์ฟเวอร์", old))
         if base.startswith("http://"):
             say("   [!] ใช้ http: รหัสเครื่องส่งผ่านเครือข่ายแบบไม่เข้ารหัส ใช้ได้เฉพาะตอนทดลอง")
             return base
         if CA.exists():
             say("   ใช้ใบรับรองที่แพ็กมากับโปรแกรม")
         elif not fetch_ca(base):
+            if preset:
+                stop(f"ติดต่อเซิร์ฟเวอร์ {base} ไม่ได้")
             if not yes("   ลองใหม่?"):
                 stop("ยังติดต่อเซิร์ฟเวอร์ไม่ได้ ติดตั้งต่อไม่ได้")
             continue
@@ -100,7 +108,7 @@ def setup_server(cfg: dict) -> str:
                 say("   [!] ใบรับรองไม่ได้ทำไว้สำหรับชื่อนี้ (เช่น IP ของเซิร์ฟเวอร์เปลี่ยน)")
                 say("       ลองใช้ชื่อเครื่องแทน IP หรือให้ผู้ดูแลสั่ง python -m app.cli make-cert แล้วเปิดเซิร์ฟเวอร์ใหม่")
                 say("       (ถ้าทำใบรับรองใหม่ ต้องแพ็กโปรแกรมใหม่ด้วย หรือลบไฟล์ data\server-ca.crt แล้วรันอีกครั้ง)")
-                if yes("   ลองชื่ออื่น?"):
+                if not preset and yes("   ลองชื่ออื่น?"):
                     continue
                 stop("ใบรับรองไม่ตรงกับชื่อเซิร์ฟเวอร์")
             raise
@@ -111,6 +119,35 @@ def setup_server(cfg: dict) -> str:
 
 
 # ------------------------------------------------------------ 2. รหัสเครื่อง
+def ping(base: str, tok: str) -> str | None:
+    """ชื่อเครื่องตามที่เซิร์ฟเวอร์รู้จัก หรือ None ถ้ารหัสใช้ไม่ได้"""
+    verify = str(CA) if base.startswith("https") else True
+    try:
+        r = httpx.get(f"{base}/api/v1/scanner/ping", headers={"X-Device-Token": tok}, verify=verify, timeout=8)
+    except httpx.HTTPError as e:
+        stop(f"ติดต่อเซิร์ฟเวอร์ไม่ได้ ({type(e).__name__})")
+    return r.json().get("device") if r.status_code == 200 else None
+
+
+def auto_token(cfg: dict, base: str, server_dir: Path) -> str:
+    """เซิร์ฟเวอร์อยู่เครื่องเดียวกัน: ใช้รหัสเดิมถ้ายังใช้ได้ ไม่อย่างนั้นสร้างเครื่องใหม่ให้เลย"""
+    say("\n2) รหัสเครื่องสแกน")
+    old = cfg.get("device_token", "")
+    if old and (name := ping(base, old)):
+        say(f'   [OK] ใช้รหัสเดิม เซิร์ฟเวอร์รู้จักเครื่องนี้ในชื่อ "{name}"')
+        return old
+    py = server_dir / ".venv" / "Scripts" / "python.exe"
+    name = f"ประตู ({socket.gethostname()})"
+    out = subprocess.run([str(py), "-m", "app.cli", "create-device", "--name", name], cwd=server_dir,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace",
+                         env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    m = re.search(r"X-Device-Token:\s*(\S+)", out.stdout)
+    if out.returncode != 0 or not m or not ping(base, m.group(1)):
+        stop("สร้างรหัสเครื่องอัตโนมัติไม่สำเร็จ " + (out.stderr.strip().splitlines() or [""])[-1])
+    say(f'   [OK] สร้างเครื่อง "{name}" ในเซิร์ฟเวอร์ให้แล้ว (ดูหรือปิดใช้งานได้ที่หน้าตั้งค่าในเว็บ)')
+    return m.group(1)
+
+
 def setup_token(cfg: dict, base: str) -> str:
     say("\n2) รหัสเครื่องสแกน")
     say("   เปิดเว็บหลังบ้าน > ตั้งค่า > เครื่องสแกนและการสำรองข้อมูล > ตั้งชื่อเครื่อง > สร้างรหัสเครื่อง > คัดลอกรหัส")
@@ -138,6 +175,9 @@ def setup_camera(cfg: dict) -> int:
 
     from facescan.camera import open_camera
     say("\n3) กล้อง")
+    if os.getenv("FS_CAMERA", "").isdigit():  # ใช้ตอนทดสอบตัวติดตั้ง: ไม่เปิดกล้อง
+        say(f"   ใช้กล้อง {os.environ['FS_CAMERA']} ตามที่ตั้งไว้")
+        return int(os.environ["FS_CAMERA"])
     say("   กำลังหากล้องที่ต่ออยู่...")
     found = []
     for i in range(6):
@@ -209,12 +249,22 @@ goto again
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="ตั้งค่าเครื่องสแกน")
+    ap.add_argument("--local-server", type=Path, metavar="SERVER_DIR",
+                    help="เซิร์ฟเวอร์อยู่เครื่องเดียวกัน (โฟลเดอร์ server): ไม่ต้องถามที่อยู่และรหัสเครื่อง")
+    args = ap.parse_args()
     say("=" * 60)
     say(" ตั้งค่าเครื่องสแกน FaceScanner")
     say("=" * 60)
     cfg = load()
-    base = setup_server(cfg)
-    tok = setup_token(cfg, base)
+    if args.local_server:
+        DATA.mkdir(exist_ok=True)
+        shutil.copyfile(args.local_server / "data" / "tls" / "ca.crt", CA)
+        base = setup_server(cfg, "https://localhost:8000")
+        tok = auto_token(cfg, base, args.local_server.resolve())
+    else:
+        base = setup_server(cfg)
+        tok = setup_token(cfg, base)
     cam = setup_camera(cfg)
     cfg.update(api_url=base, device_token=tok, camera=cam, ca_cert="")
     if yes("\n4) เปิดหน้าจอสแกนแบบเต็มจอ (แนะนำสำหรับจอที่ประตู)?", default=False):
