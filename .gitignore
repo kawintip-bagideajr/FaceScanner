@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+
+# ไม่ commit ข้อมูลจากการทดสอบ (อาจมีข้อมูลบุคคล)
+tools/camera_check/models/
+tools/camera_check/reports/
+tools/camera_check/snapshots/
+
+# ฐานข้อมูลจริงและ secret
+server/data/
+
+# เครื่องสแกน: token, คิว, gallery cache (มี embedding), โมเดล
+scanner/config.json
+scanner/data/
+scanner/models/
+.pytest_cache/
+test-lab/
+
+# ไฟล์ติดตั้งที่แพ็กแล้ว
+dist/

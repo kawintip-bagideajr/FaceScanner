@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FaceScanner เช็กชื่อ</title>
+  <link rel="preload" href="/fonts/plexthai-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=14">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <div class="login-card">
+      <div class="mark">
+        <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/></svg></div>
+        <div>
+          <h1>FaceScanner</h1>
+          <p class="sub">ระบบเช็กชื่อเข้าเรียนด้วยใบหน้า</p>
+        </div>
+      </div>
+      <form id="login-form">
+        <label class="field">ชื่อผู้ใช้<input name="username" autocomplete="username" required autofocus></label>
+        <label class="field">รหัสผ่าน<input name="password" type="password" autocomplete="current-password" required></label>
+        <p id="login-error" class="warn-text" style="color:var(--absent);margin:0" role="alert" hidden></p>
+        <button class="btn primary" type="submit">เข้าสู่ระบบ</button>
+      </form>
+      <p class="note" style="text-align:center">ลืมรหัสผ่าน ติดต่อผู้ดูแลระบบของโรงเรียน</p>
+    </div>
+  </div>
+
+  <div id="setup" class="login" hidden>
+    <div class="login-card setup-card">
+      <div class="mark">
+        <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/></svg></div>
+        <div>
+          <h1>เริ่มใช้ FaceScanner</h1>
+          <p class="sub">สร้างบัญชีผู้ดูแลระบบคนแรก</p>
+        </div>
+      </div>
+      <form id="setup-form">
+        <p class="note" style="margin:0">ผู้ดูแลระบบนำเข้ารายชื่อนักเรียน สร้างบัญชีครู และตั้งค่าทั้งหมดได้ ใช้ชื่อของคนที่รับผิดชอบระบบจริง</p>
+        <label class="field">ชื่อที่แสดง<input name="display_name" required maxlength="120" placeholder="ครูสมชาย (งานทะเบียน)"></label>
+        <label class="field">ชื่อผู้ใช้ (ภาษาอังกฤษหรือตัวเลข)<input name="username" required minlength="3" maxlength="64" pattern="[A-Za-z0-9._]+" title="ใช้ได้เฉพาะ a-z, 0-9, จุด และขีดล่าง" autocomplete="username" spellcheck="false"></label>
+        <label class="field">รหัสผ่าน<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+        <p class="note" style="margin:0">อย่างน้อย 10 ตัว ผสมตัวอักษรกับตัวเลขหรือสัญลักษณ์ ห้ามมีชื่อผู้ใช้</p>
+        <label class="field">พิมพ์รหัสผ่านอีกครั้ง<input name="password2" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+        <p id="setup-error" class="warn-text" style="color:var(--absent);margin:0" role="alert" hidden></p>
+        <button class="btn primary" type="submit">สร้างบัญชีและเริ่มใช้งาน</button>
+      </form>
+      <div id="setup-remote" class="callout warn" hidden>
+        <p>ระบบนี้ยังไม่ได้ตั้งค่า บัญชีผู้ดูแลคนแรกต้องสร้างจากคอมพิวเตอร์ที่รันเซิร์ฟเวอร์ เปิดเบราว์เซอร์บนเครื่องนั้นแล้วไปที่ <b>https://localhost:8000</b></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="shell" class="shell" hidden>
+    <aside class="side">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/></svg></div>
+        <span>FaceScanner</span>
+      </div>
+      <nav id="nav" aria-label="เมนูหลัก"></nav>
+      <div class="me">
+        <div><div class="name" id="who-name"></div><div class="role" id="who-role"></div></div>
+        <button id="logout" class="btn sm">ออกจากระบบ</button>
+      </div>
+    </aside>
+    <main id="view"></main>
+  </div>
+  <div id="overlay"></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/app.js?v=14"></script>
+</body>
+</html>
