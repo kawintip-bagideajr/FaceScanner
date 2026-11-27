@@ -174,4 +174,12 @@ function Install-FaceScanner {
     }
 }
 
-Install-FaceScanner
+try {
+    Install-FaceScanner
+} catch {
+    if ("$_" -notlike "FaceScanner:*") {
+        Write-Host ""
+        Write-Host "[x] ติดตั้งไม่สำเร็จ: $_" -ForegroundColor Red
+        Write-Host "    ตรวจอินเทอร์เน็ตแล้ววางคำสั่งเดิมอีกครั้ง (ทำต่อจากที่ค้างได้)" -ForegroundColor Red
+    }
+}
