@@ -249,7 +249,8 @@ tr.inactive td { color: var(--muted); }
 #st-selbar { position: sticky; bottom: 16px; z-index: 4; }
 .selbar { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   padding: 10px 12px 10px 18px; border-radius: var(--r-md); background: var(--text); color: var(--paper); box-shadow: 0 6px 24px rgba(0,0,0,.25); }
-.selbar select { background: var(--surface); color: var(--text); }
+.selbar select, .selbar input { background: var(--surface); color: var(--text); border-color: transparent; }
+.selbar .btn:not(.primary):not(.danger):not(.quiet) { background: var(--surface); color: var(--text); border-color: transparent; }
 .selbar .grow { flex: 1; }
 .selbar .btn.quiet { color: var(--paper); }
 .selbar .btn.quiet:hover { background: rgba(127,127,127,.25); }
@@ -381,3 +382,6 @@ details.more { margin-top: 10px; }
 details.more > summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 details.more > summary:hover { color: var(--text); }
 details.more[open] > summary { margin-bottom: 10px; }
+
+.selbar-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.selbar-group input { width: 130px; }

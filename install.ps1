@@ -197,7 +197,7 @@ curl -sk --max-time 2 $Url/health >nul 2>&1 && goto up
 echo กำลังเปิดเซิร์ฟเวอร์...
 start "FaceScanner Server" /min "%~dp0server\start-server.bat"
 for /l %%i in (1,1,40) do (
-  timeout /t 1 /nobreak >nul
+  ping -n 2 127.0.0.1 >nul
   curl -sk --max-time 2 $Url/health >nul 2>&1 && goto up
 )
 echo [!] เซิร์ฟเวอร์ยังไม่ตอบ เปิดจอสแกนไปก่อน (ข้อมูลเก็บในคิว ส่งให้ทีหลัง)

@@ -181,6 +181,27 @@ function roomOptions(rooms, grade, current, allLabel) {
     opts.map((r) => `<option value="${esc(r.name)}" ${r.name === current ? "selected" : ""}>${esc(r.name)}</option>`).join("");
 }
 
+// ช่องห้องที่พิมพ์ห้องใหม่ได้ (เช่น ม.1/1) ห้องที่ยังไม่มีจะถูกสร้างตอนบันทึก
+function roomInput(name, rooms, current, placeholder = "เช่น ม.1/1") {
+  const id = "rooms-" + Math.random().toString(36).slice(2, 8);
+  return `<input name="${name}" list="${id}" value="${esc(current ?? "")}" placeholder="${esc(placeholder)}" autocomplete="off">
+    <datalist id="${id}">${rooms.slice().sort((a, b) => byRoom(a.name, b.name)).map((r) => `<option value="${esc(r.name)}">`).join("")}</datalist>`;
+}
+
+// ชื่อห้องที่พิมพ์ -> ห้อง (สร้างใหม่ถ้ายังไม่มี) คืน null ถ้าเว้นว่าง
+async function resolveRoom(rooms, raw) {
+  let name = String(raw ?? "").trim().replace(/\s+/g, "");
+  if (!name) return null;
+  if (/^[1-6]\/\d{1,2}$/.test(name)) name = "ม." + name;      // 1/1 -> ม.1/1
+  name = name.replace(/^ม(?=\d)/, "ม.");                       // ม1/1 -> ม.1/1
+  const found = rooms.find((r) => r.name === name);
+  if (found) return found;
+  const created = await post("/admin/classrooms", { name });
+  rooms.push(created);
+  toast(`สร้างห้อง ${name} แล้ว`);
+  return created;
+}
+
 // ---------------------------------------------------------------- drawer / dialog
 function closeOverlay() { $("#overlay").innerHTML = ""; document.removeEventListener("keydown", onEsc); }
 function onEsc(e) { if (e.key === "Escape") closeOverlay(); }
@@ -742,6 +763,7 @@ async function viewStudents(el) {
       <label class="switch"><input type="checkbox" id="st-inactive"> แสดงคนที่จบหรือออกแล้ว</label>
     </div>
     <div class="card"><div class="table-wrap" id="st-table"></div></div>
+    <div class="callout warn" id="st-norooms" hidden><p><b>ยังไม่มีห้องเรียน</b> ติ๊กเลือกนักเรียน (หรือติ๊กช่องบนสุดเพื่อเลือกทั้งหมด) แล้วพิมพ์ห้อง เช่น ม.1/1 ในแถบด้านล่าง กด "ย้ายเข้าห้องนี้" ระบบจะสร้างห้องให้เอง</p></div>
     <div id="st-selbar"></div>`;
 
   async function load() {
@@ -764,6 +786,7 @@ async function viewStudents(el) {
     $("#st-grades").innerHTML = gradeSeg(st.grade);
     $("#st-room").innerHTML = roomOptions(rooms, st.grade, st.room);
     const sc = scope().filter((r) => r.active);
+    $("#st-norooms").hidden = rooms.length > 0 || !rows.length;
     $("#st-sub").textContent = `${sc.length} คน ลงทะเบียนใบหน้าแล้ว ${sc.filter((r) => r.templates).length} คน ยังไม่ให้ความยินยอม ${sc.filter((r) => !r.consent).length} คน`;
     const q = st.q.trim().toLowerCase();
     const list = scope().filter((r) => !q || `${r.student_code} ${r.first_name} ${r.last_name} ${r.nickname ?? ""}`.toLowerCase().includes(q));
@@ -786,17 +809,31 @@ async function viewStudents(el) {
 
   function renderSelbar() {
     $("#st-selbar").innerHTML = st.sel.size ? `<div class="selbar" role="region" aria-label="จัดการนักเรียนที่เลือก">
-      <b>เลือก ${st.sel.size} คน</b><span class="grow"></span>
-      <select id="mv-room" aria-label="ห้องปลายทาง">${roomOptions(rooms, "", "", "ย้ายไปห้อง")}</select>
-      <button class="btn primary" id="mv-go">ย้ายห้อง</button>
+      <b>เลือก ${st.sel.size} คน</b>
+      <span class="selbar-group"><span class="muted small">ใส่ห้อง</span>${roomInput("mv-room", rooms, "", "เช่น ม.1/1")}
+        <button class="btn primary" id="mv-go">ย้ายเข้าห้องนี้</button></span>
+      <span class="grow"></span>
+      <button class="btn" id="mv-cards">${I.print}พิมพ์บัตร QR</button>
+      <button class="btn danger" id="mv-off">ปิดใช้งาน</button>
       <button class="btn quiet" id="mv-clear">ล้างที่เลือก</button></div>` : "";
     if (!st.sel.size) return;
     $("#mv-clear").onclick = () => { st.sel.clear(); render(); };
+    $("#mv-cards").onclick = () => { location.hash = `#/cards?student=${[...st.sel].join(",")}`; };
+    $("#mv-off").onclick = () => guarded(async () => {
+      const n = st.sel.size;
+      if (!(await ask({ title: `ปิดใช้งานนักเรียน ${n} คน?`, danger: true, ok: `ปิดใช้งาน ${n} คน`,
+        body: "ใช้เมื่อนักเรียนจบหรือออกแล้ว ชื่อจะหายจากรายชื่อเช็กชื่อและเครื่องสแกน ข้อมูลเดิมยังเก็บไว้ เปิดใช้งานกลับได้ทีละคน" }))) return;
+      for (const id of st.sel) await patch(`/admin/students/${id}`, { active: false });
+      st.sel.clear();
+      toast(`ปิดใช้งานแล้ว ${n} คน`);
+      await load();
+    });
     $("#mv-go").onclick = () => guarded(async () => {
-      const name = $("#mv-room").value;
-      const room = rooms.find((r) => r.name === name);
-      if (!room) { toast("เลือกห้องปลายทางก่อน", true); return; }
-      if (!(await ask({ title: `ย้าย ${st.sel.size} คนไปห้อง ${name}?`,
+      const raw = $("#st-selbar input[name=mv-room]").value;
+      if (!raw.trim()) { toast("พิมพ์หรือเลือกห้องก่อน เช่น ม.1/1", true); return; }
+      const room = await resolveRoom(rooms, raw);
+      const name = room.name;
+      if (!(await ask({ title: `ย้าย ${st.sel.size} คนเข้าห้อง ${name}?`,
         body: "ใบหน้าที่ลงทะเบียนไว้ยังใช้ได้ ประวัติการมาเรียนเดิมไม่เปลี่ยน เลขที่จะคงเดิมถ้าห้องใหม่ไม่มีคนใช้เลขนั้น", ok: "ย้ายห้อง" }))) return;
       const r = await post("/admin/students/move", { student_ids: [...st.sel], to_classroom_id: room.id });
       st.sel.clear();
@@ -825,7 +862,7 @@ async function viewStudents(el) {
         </div>
         <label class="field">ชื่อเล่น (แสดงบนจอหน้าประตูตอนสแกน)<input name="nickname" value="${esc(s.nickname ?? "")}"></label>
         <div class="form-grid">
-          <label class="field">ห้อง<select name="classroom">${roomOptions(rooms, "", s.classroom, "ไม่มีห้อง")}</select></label>
+          <label class="field">ห้อง${roomInput("classroom", rooms, s.classroom)}</label>
           <label class="field">เลขที่<input name="roll_no" type="number" min="1" max="99" value="${esc(s.roll_no ?? "")}"></label>
         </div>
         <p class="note" style="margin:0">เปลี่ยนห้องตรงนี้ได้เลย ใบหน้าที่ลงทะเบียนไว้ใช้ต่อได้โดยไม่ต้องสแกนใหม่</p>
@@ -855,7 +892,7 @@ async function viewStudents(el) {
       e.preventDefault();
       guarded(async () => {
         const f = new FormData(e.target);
-        const room = rooms.find((r) => r.name === f.get("classroom"));
+        const room = await resolveRoom(rooms, f.get("classroom"));
         const body = { first_name: f.get("first_name").trim(), last_name: f.get("last_name").trim(), nickname: f.get("nickname").trim() || null,
           roll_no: f.get("roll_no") ? +f.get("roll_no") : null };
         if ((room?.id ?? null) !== s.classroom_id) body.classroom_id = room?.id ?? null;
@@ -893,16 +930,17 @@ async function viewStudents(el) {
         </div>
         <label class="field">ชื่อเล่น<input name="nickname"></label>
         <div class="form-grid">
-          <label class="field">ห้อง<select name="classroom">${roomOptions(rooms, st.grade, st.room, "ไม่มีห้อง")}</select></label>
+          <label class="field">ห้อง${roomInput("classroom", rooms, st.room)}</label>
           <label class="field">เลขที่<input name="roll_no" type="number" min="1" max="99"></label>
         </div>
+        <p class="note" style="margin:0">เลือกห้องที่มี หรือพิมพ์ห้องใหม่ เช่น ม.1/1 ระบบจะสร้างห้องให้เอง</p>
         <div class="form-actions"><button class="btn primary">เพิ่มนักเรียน</button></div>
       </form>`);
     $("#sa-form", d).onsubmit = (e) => {
       e.preventDefault();
       guarded(async () => {
         const f = new FormData(e.target);
-        const room = rooms.find((r) => r.name === f.get("classroom"));
+        const room = await resolveRoom(rooms, f.get("classroom"));
         await post("/admin/students", { student_code: f.get("student_code").trim(), first_name: f.get("first_name").trim(),
           last_name: f.get("last_name").trim(), nickname: f.get("nickname").trim() || null, classroom_id: room?.id ?? null,
           roll_no: f.get("roll_no") ? +f.get("roll_no") : null });
@@ -1025,11 +1063,13 @@ async function viewCards(el) {
     }
     const room = rooms.find((r) => r.name === st.room);
     const qs = new URLSearchParams();
-    if (only) qs.set("student_id", only);
+    const many = only && only.includes(",") ? new Set(only.split(",").map(Number)) : null;
+    if (only && !many) qs.set("student_id", only);
     else if (room) qs.set("classroom_id", room.id);
     else if (st.grade) qs.set("grade", st.grade);
     $("#c-cards").innerHTML = `<p class="loading">กำลังสร้างบัตร</p>`;
-    const cards = await api("/admin/qr-cards?" + qs);
+    let cards = await api("/admin/qr-cards?" + qs);
+    if (many) cards = cards.filter((c) => many.has(c.student_id));
     if (!only) $("#c-count").textContent = `${cards.length} ใบ`;
     $("#c-cards").innerHTML = cards.length ? cards.map((c) => `
       <article class="qrcard">
