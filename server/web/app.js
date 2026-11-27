@@ -202,6 +202,20 @@ async function resolveRoom(rooms, raw) {
   return created;
 }
 
+// ที่อยู่เว็บที่ครูพิมพ์จากเครื่องของตัวเอง
+function addressBox(a) {
+  const [main, ...rest] = a.urls;
+  return `<div class="callout addr"><p><b>ครูเข้าเว็บจากคอมหรือมือถือของตัวเองได้ที่</b></p>
+    <div class="addr-row"><code class="addr-url">${esc(main)}</code><button class="btn sm" type="button" data-copy="${esc(main)}">คัดลอก</button></div>
+    ${rest.length ? `<p class="muted small" style="margin:6px 0 0">ถ้าเปิดไม่ขึ้น ลอง ${rest.map((u) => `<code>${esc(u)}</code>`).join(" หรือ ")}</p>` : ""}
+    <p class="muted small" style="margin:6px 0 0">ต้องต่อ WiFi หรือสายแลนวงเดียวกับเครื่องนี้ ครั้งแรกให้ติดตั้งใบรับรองตามหน้า ตั้งค่า &gt; เครื่องสแกนและการสำรองข้อมูล</p></div>`;
+}
+function bindCopy(root) {
+  root.querySelectorAll("[data-copy]").forEach((b) => { b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast("คัดลอกแล้ว ส่งให้ครูได้เลย"); } catch { toast("คัดลอกไม่ได้ เลือกข้อความแล้วกด Ctrl+C", true); }
+  }; });
+}
+
 // ---------------------------------------------------------------- drawer / dialog
 function closeOverlay() { $("#overlay").innerHTML = ""; document.removeEventListener("keydown", onEsc); }
 function onEsc(e) { if (e.key === "Escape") closeOverlay(); }
@@ -1297,11 +1311,13 @@ async function viewSettings(el) {
 
       <section class="panel" id="sec-tls" data-tab="system"><div class="about"><h2>การเชื่อมต่อปลอดภัย</h2><p>https เข้ารหัสรหัสผ่านและข้อมูลนักเรียนระหว่างเครื่องครูกับเซิร์ฟเวอร์</p></div>
         <div>
+          <div id="tls-addr"></div>
           ${location.protocol === "https:"
             ? `<div class="callout ok"><p>หน้านี้เชื่อมต่อแบบ https แล้ว</p></div>`
             : `<div class="callout bad"><p>หน้านี้ยังไม่เข้ารหัส รหัสผ่านอาจถูกดักอ่านได้ในเครือข่ายโรงเรียน ให้ผู้ดูแลเครื่องเปิด https</p>
                 <details class="more"><summary>วิธีเปิด (สำหรับผู้ดูแลเครื่อง)</summary><p>บนเครื่องเซิร์ฟเวอร์สั่ง <code>python -m app.cli make-cert</code> แล้วเปิดเซิร์ฟเวอร์ด้วย <code>python -m app.serve</code></p></details></div>`}
           <details class="more"><summary>เครื่องครูขึ้นหน้าเตือนว่าไม่ปลอดภัย: ติดตั้งใบรับรอง (ครั้งเดียวต่อเครื่อง)</summary>
+          <h3 style="margin-top:12px">คอม Windows</h3>
           <ol class="howto">
             <li>ดาวน์โหลดไฟล์ใบรับรองของโรงเรียน
               <div style="margin-top:8px"><a class="btn sm" href="/ca.crt" download>${I.download}FaceScanner-CA.crt</a></div></li>
@@ -1309,10 +1325,22 @@ async function viewSettings(el) {
             <li>เลือก <b>Place all certificates in the following store</b> กด Browse แล้วเลือก <b>Trusted Root Certification Authorities</b></li>
             <li>กด Next และ Finish แล้วกด Yes ที่หน้าต่างเตือน ปิดเบราว์เซอร์แล้วเปิดใหม่</li>
           </ol>
+          <h3>มือถือ Android</h3>
+          <ol class="howto">
+            <li>เปิดหน้านี้ในมือถือ กดปุ่มดาวน์โหลดด้านบน (ถ้าเปิดหน้านี้ไม่ได้ พิมพ์ที่อยู่เว็บตามด้วย <code>/ca.crt</code>)</li>
+            <li>การตั้งค่า &gt; ความปลอดภัย &gt; การเข้ารหัสและข้อมูลเข้าสู่ระบบ &gt; ติดตั้งใบรับรอง &gt; <b>ใบรับรอง CA</b> แล้วเลือกไฟล์ที่ดาวน์โหลด (เมนูแต่ละยี่ห้อชื่อต่างกันเล็กน้อย ค้นในการตั้งค่าว่า "ใบรับรอง")</li>
+          </ol>
+          <h3>iPhone / iPad</h3>
+          <ol class="howto">
+            <li>เปิดที่อยู่เว็บตามด้วย <code>/ca.crt</code> ใน <b>Safari</b> กดอนุญาตให้ดาวน์โหลดโปรไฟล์</li>
+            <li>การตั้งค่า &gt; ดาวน์โหลดโปรไฟล์แล้ว &gt; ติดตั้ง</li>
+            <li>การตั้งค่า &gt; ทั่วไป &gt; เกี่ยวกับ &gt; การตั้งค่าความเชื่อถือใบรับรอง &gt; เปิดสวิตช์ <b>FaceScanner School CA</b></li>
+          </ol>
           <p class="note" style="margin:0">ติดตั้งแล้วเปิดเว็บที่ <b>https://</b> ตามด้วยชื่อหรือ IP ของเซิร์ฟเวอร์ ถ้ายังขึ้นหน้าเตือนว่าไม่ปลอดภัย แปลว่ายังติดตั้งไม่ถูกขั้นตอน ห้ามกดข้ามหน้าเตือน</p></details>
         </div></section>`;
     showTab();
     bind();
+    api("/admin/server-address").then((a) => { const box = $("#tls-addr"); if (box) { box.innerHTML = addressBox(a); bindCopy(box); } }).catch(() => {});
   }
   const form = (id, fn) => { $(id).onsubmit = (e) => { e.preventDefault(); guarded(() => fn(new FormData(e.target))); }; };
   function bind() {
@@ -1364,8 +1392,10 @@ async function viewUsers(el) {
         <p class="lede">ครูประจำชั้นเห็นเฉพาะนักเรียนในห้องของตัวเอง ผู้ดูแลระบบจัดการได้ทุกอย่าง</p></div>
       <button class="btn primary" id="u-add">${I.plus}เพิ่มบัญชีครู</button>
     </div>
+    <div id="u-addr"></div>
     <div id="u-gap"></div>
     <div class="card"><div class="table-wrap" id="u-table"></div></div>`;
+  api("/admin/server-address").then((a) => { $("#u-addr").innerHTML = addressBox(a); bindCopy($("#u-addr")); }).catch(() => {});
 
   async function load() {
     [users, rooms] = await Promise.all([api("/admin/users"), api("/admin/classrooms")]);

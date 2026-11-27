@@ -5,7 +5,7 @@ import csv
 import io
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -88,6 +88,18 @@ def create_classroom(body: ClassroomIn, db: Session = Depends(get_db), user: Use
     audit(db, "CREATE", "classroom", c.id, user_id=user.id, name=c.name)
     db.commit()
     return c
+
+
+@router.get("/server-address")
+def server_address(request: Request, _: User = Admin) -> dict:
+    """ที่อยู่ที่ครูใช้เข้าเว็บจากเครื่องอื่น (ชื่อเครื่องก่อน แล้วตามด้วย IP)"""
+    import socket
+
+    from ..tls import lan_addresses
+    port = request.url.port or (443 if request.url.scheme == "https" else 80)
+    suffix = "" if port in (80, 443) else f":{port}"
+    hosts = [socket.gethostname()] + lan_addresses()
+    return {"urls": [f"{request.url.scheme}://{h}{suffix}" for h in hosts], "https": request.url.scheme == "https"}
 
 
 # ---------------------------------------------------------------- students

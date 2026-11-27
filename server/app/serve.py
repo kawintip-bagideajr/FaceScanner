@@ -8,13 +8,14 @@
 from __future__ import annotations
 
 import argparse
+import socket
 import sys
 from pathlib import Path
 
 import uvicorn
 
 from .config import settings
-from .tls import cert_paths
+from .tls import cert_paths, lan_addresses, make_certs, refresh_reason
 
 
 def file_log_config(path: str) -> dict:
@@ -40,8 +41,14 @@ def main() -> None:
     args = ap.parse_args()
     log_config = file_log_config(args.log_file) if args.log_file else uvicorn.config.LOGGING_CONFIG
     paths = None if args.http else cert_paths(settings.data_dir)
+    if paths and (why := refresh_reason(settings.data_dir)):
+        # ใช้ผู้ออกใบรับรองเดิม เครื่องครูที่ติดตั้งไว้แล้วไม่ต้องทำอะไรเพิ่ม
+        make_certs(settings.data_dir)
+        print(f"[OK] ออกใบรับรองเครื่องใหม่ให้อัตโนมัติ ({why})")
     if paths:
-        print(f"[OK] https เปิดที่ https://<ชื่อหรือ IP ของเครื่องนี้>:{args.port}")
+        print(f"[OK] https เปิดแล้ว ครูเข้าเว็บได้ที่:")
+        for h in [socket.gethostname()] + lan_addresses():
+            print(f"       https://{h}:{args.port}")
         uvicorn.run("app.main:app", host=args.host, port=args.port, log_config=log_config,
                     ssl_certfile=str(paths[0]), ssl_keyfile=str(paths[1]))
     else:

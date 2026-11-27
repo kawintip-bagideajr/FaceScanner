@@ -54,6 +54,36 @@ def local_names() -> list[str]:
     return sorted(names)
 
 
+def lan_addresses() -> list[str]:
+    """IPv4 ที่เครื่องอื่นใช้เข้าเว็บได้ (ไม่รวม 127.x) เรียงวง LAN ของโรงเรียนก่อน"""
+    ips = []
+    for n in local_names():
+        try:
+            ip = ipaddress.ip_address(n)
+        except ValueError:
+            continue
+        if ip.version == 4 and not ip.is_loopback:
+            ips.append(ip)
+    return [str(i) for i in sorted(ips, key=lambda i: (not i.is_private, str(i)))]
+
+
+def refresh_reason(data_dir: Path) -> str | None:
+    """เหตุผลที่ควรออกใบรับรองเครื่องใหม่ (IP เปลี่ยน / ใกล้หมดอายุ) หรือ None ถ้ายังใช้ได้"""
+    paths = cert_paths(data_dir)
+    if not paths or not (tls_dir(data_dir) / "ca.key").exists():
+        return None
+    cert = x509.load_pem_x509_certificate(paths[0].read_bytes())
+    if cert.not_valid_after_utc - datetime.now(timezone.utc) < timedelta(days=30):
+        return "ใกล้หมดอายุ"
+    try:
+        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound:
+        return "ไม่มีรายชื่อเครื่อง"
+    have = {str(v) for v in san.get_values_for_type(x509.IPAddress)} | set(san.get_values_for_type(x509.DNSName))
+    missing = [h for h in lan_addresses() + [socket.gethostname()] if h not in have]
+    return f"ที่อยู่ใหม่ {', '.join(missing)}" if missing else None
+
+
 def _write_key(path: Path, key) -> None:
     path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                        serialization.NoEncryption()))

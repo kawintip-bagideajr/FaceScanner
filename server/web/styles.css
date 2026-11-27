@@ -385,3 +385,7 @@ details.more[open] > summary { margin-bottom: 10px; }
 
 .selbar-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .selbar-group input { width: 130px; }
+
+.callout.addr { margin-bottom: 16px; }
+.addr-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.addr-url { font-size: 17px; padding: 6px 10px; border-radius: 8px; background: var(--surface); user-select: all; }

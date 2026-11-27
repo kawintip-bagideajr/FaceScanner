@@ -30,3 +30,25 @@ def test_security_headers(env):
     assert r.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert c.get("/api/v1/setup/status").headers["cache-control"] == "no-store"
     assert c.get("/ca.crt").status_code == 404  # ยังไม่ได้สร้างใบรับรองใน data ของการทดสอบ
+
+
+def test_refresh_when_ip_changes(tmp_path, monkeypatch):
+    import app.tls as tls
+    monkeypatch.setattr(tls, "local_names", lambda: ["localhost", "127.0.0.1", __import__("socket").gethostname(), "192.168.1.108"])
+    make_certs(tmp_path)
+    assert tls.refresh_reason(tmp_path) is None
+    ca_before = (tmp_path / "tls" / "ca.crt").read_bytes()
+    # DHCP ให้ IP ใหม่ -> ต้องออกใบรับรองเครื่องใหม่ แต่ CA เดิม (เครื่องครูไม่ต้องติดตั้งใหม่)
+    monkeypatch.setattr(tls, "local_names", lambda: ["localhost", "127.0.0.1", __import__("socket").gethostname(), "192.168.1.120"])
+    assert "192.168.1.120" in tls.refresh_reason(tmp_path)
+    make_certs(tmp_path)
+    assert tls.refresh_reason(tmp_path) is None
+    assert (tmp_path / "tls" / "ca.crt").read_bytes() == ca_before
+
+
+def test_server_address_for_teachers(env):
+    from tests.conftest import login
+    c, _ = env
+    r = c.get("/api/v1/admin/server-address", headers=login(c, "admin"))
+    assert r.status_code == 200 and r.json()["urls"][0].startswith("http")
+    assert c.get("/api/v1/admin/server-address", headers=login(c, "t41")).status_code == 403
