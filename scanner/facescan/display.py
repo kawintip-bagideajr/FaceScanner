@@ -5,6 +5,7 @@ OpenCV วาดภาษาไทยไม่ได้ จึงวาดตั
 """
 from __future__ import annotations
 
+import os
 import time
 from collections import OrderedDict, deque
 from dataclasses import dataclass
@@ -16,10 +17,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import thai_text
 
-_BOLD = [r"C:\Windows\Fonts\LeelaUIb.ttf", r"C:\Windows\Fonts\tahomabd.ttf",
+# ฟอนต์ของ Windows ก่อน (อยู่ไดรฟ์ไหนก็ได้ตาม WINDIR) แล้วถึงใช้ Sarabun ที่ติดมากับโปรแกรม
+# เครื่องบางเครื่อง (เช่น Windows ที่ตัดภาษาเสริมออก) ไม่มีฟอนต์ไทยเลย ถ้าไม่มีสำรองข้อความทั้งจอจะหายหมด
+_WIN = Path(os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows") / "Fonts"
+_OWN = Path(__file__).resolve().parent.parent / "fonts"
+_BOLD = [str(_WIN / "LeelaUIb.ttf"), str(_WIN / "tahomabd.ttf"), str(_OWN / "Sarabun-Bold.ttf"),
          "/usr/share/fonts/truetype/tlwg/Garuda-Bold.ttf"]
-_REGULAR = [r"C:\Windows\Fonts\LeelawUI.ttf", r"C:\Windows\Fonts\tahoma.ttf",
+_REGULAR = [str(_WIN / "LeelawUI.ttf"), str(_WIN / "tahoma.ttf"), str(_OWN / "Sarabun-Regular.ttf"),
             "/usr/share/fonts/truetype/tlwg/Garuda.ttf"]
+if os.environ.get("FS_FONT") == "bundled":  # ใช้ทดสอบหน้าตาบนเครื่องที่ไม่มีฟอนต์ไทย
+    _BOLD, _REGULAR = _BOLD[2:], _REGULAR[2:]
 
 # สี (BGR) แต่ละผลไม่ซ้ำกัน: เขียว = บันทึกแล้ว, อำพัน = มาสาย, ฟ้า = ลองอีกครั้ง, แดง = ไม่ผ่าน
 GREEN, ORANGE, RED, BLUE = (84, 158, 30), (22, 165, 242), (59, 59, 217), (216, 111, 58)
@@ -145,7 +152,7 @@ class GateDisplay:
                 cv2.resizeWindow(self.win, width, height)
         self._bold, self._regular = _font_file(_BOLD), _font_file(_REGULAR)
         if not self._bold:
-            print("[!] ไม่พบฟอนต์ภาษาไทย ข้อความไทยอาจแสดงไม่ได้")
+            print("[!] No Thai font found (scanner\\fonts missing?) - Thai text will not show")
         self._fonts: dict[tuple[bool, int], ImageFont.ImageFont] = {}
         self.banners = BannerQueue()
         self.recent: deque[tuple[float, str, str, tuple]] = deque(maxlen=4)

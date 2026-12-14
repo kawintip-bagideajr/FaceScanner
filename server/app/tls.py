@@ -74,14 +74,14 @@ def refresh_reason(data_dir: Path) -> str | None:
         return None
     cert = x509.load_pem_x509_certificate(paths[0].read_bytes())
     if cert.not_valid_after_utc - datetime.now(timezone.utc) < timedelta(days=30):
-        return "ใกล้หมดอายุ"
+        return "expiring soon"
     try:
         san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     except x509.ExtensionNotFound:
-        return "ไม่มีรายชื่อเครื่อง"
+        return "no host list"
     have = {str(v) for v in san.get_values_for_type(x509.IPAddress)} | set(san.get_values_for_type(x509.DNSName))
     missing = [h for h in lan_addresses() + [socket.gethostname()] if h not in have]
-    return f"ที่อยู่ใหม่ {', '.join(missing)}" if missing else None
+    return f"new address {', '.join(missing)}" if missing else None
 
 
 def _write_key(path: Path, key) -> None:

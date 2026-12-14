@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from .config import MODEL_DIR, Thresholds
+from .lang import t
 
 _ZOO = "https://github.com/opencv/opencv_zoo/raw/main/models/"
 _FAS = "https://github.com/yakhyo/face-anti-spoofing/releases/download/weights/"
@@ -28,12 +29,12 @@ def ensure_model(name: str) -> Path:
     if path.exists() and path.stat().st_size >= min_size:
         return path
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"[i] ดาวน์โหลดโมเดล {fname} ...")
+    print(t(f"[i] ดาวน์โหลดโมเดล {fname} ...", f"[i] Downloading model {fname} ..."))
     tmp = path.with_suffix(".part")
     try:
         urllib.request.urlretrieve(url, tmp)
     except Exception as e:  # noqa: BLE001
-        sys.exit(f"[x] ดาวน์โหลดไม่สำเร็จ: {e}\n    ดาวน์โหลดเองจาก {url}\n    แล้ววางที่ {path}")
+        sys.exit(t(f"[x] ดาวน์โหลดไม่สำเร็จ: {e}\n    ดาวน์โหลดเองจาก {url}\n    แล้ววางที่ {path}", f"[x] Download failed: {e}\n    Download it from {url}\n    and save it as {path}"))
     if tmp.stat().st_size < min_size:
         tmp.unlink(missing_ok=True)
         sys.exit(f"[x] ไฟล์ {fname} ไม่ถูกต้อง (เล็กเกินไป) - ดาวน์โหลดเองจาก {url}")

@@ -27,6 +27,7 @@ import numpy as np
 
 from facescan.camera import FrameGrabber, open_camera
 from facescan.config import DATA_DIR, Config, load_config
+from facescan.lang import t
 from facescan.display import BLUE, GRAY, GREEN, MISS, NAVY, ORANGE, PURPLE, RED, WHITE, GateDisplay
 from facescan.engine import Outcome, ScanEngine
 from facescan.liveness import LivenessChecker
@@ -51,15 +52,16 @@ def load_gallery(uplink: Uplink, model_version: str) -> Gallery | None:
 def initial_gallery(uplink: Uplink, model_version: str) -> Gallery:
     g = load_gallery(uplink, model_version)
     if g is not None:
-        print(f"[i] gallery จากเซิร์ฟเวอร์: {len(g)} คน")
+        print(t(f"[i] ใบหน้าจากเซิร์ฟเวอร์: {len(g)} คน", f"[i] Faces from server: {len(g)} students"))
         return g
     if GALLERY_CACHE.exists():
         data = json.loads(GALLERY_CACHE.read_text(encoding="utf-8"))
         if data.get("model_version") == model_version:
             g = Gallery.from_api(data)
-            print(f"[!] เชื่อมเซิร์ฟเวอร์ไม่ได้ ใช้ gallery ที่เก็บไว้: {len(g)} คน")
+            print(t(f"[!] เชื่อมเซิร์ฟเวอร์ไม่ได้ ใช้ใบหน้าที่เก็บไว้: {len(g)} คน", f"[!] Server not reachable, using saved faces: {len(g)} students"))
             return g
-    print("[!] ไม่มี gallery - ระบบจะตอบ 'ไม่สำเร็จ' ทุกคนจนกว่าจะลงทะเบียนใบหน้า")
+    print(t("[!] ยังไม่มีใบหน้าที่ลงทะเบียน จะจำใครไม่ได้จนกว่าจะลงทะเบียนใบหน้า (enroll.bat)",
+              "[!] No enrolled faces yet: nobody will be recognised until faces are enrolled (enroll.bat)"))
     return Gallery([])
 
 
@@ -74,7 +76,7 @@ class GalleryRefresher(threading.Thread):
             g = load_gallery(self.uplink, self.mv)
             if g is not None and g.revision != self.engine.gallery.revision:
                 self.engine.gallery = g
-                print(f"[i] อัปเดต gallery: {len(g)} คน")
+                print(t(f"[i] อัปเดตใบหน้า: {len(g)} คน", f"[i] Faces updated: {len(g)} students"))
 
 
 def local_banner(display: GateDisplay, o: Outcome, online: bool | None) -> None:
@@ -209,7 +211,7 @@ def main() -> None:
     args = ap.parse_args()
     cfg: Config = load_config(args.config)
     if not cfg.device_token:
-        sys.exit("[x] ใส่ device_token ใน config.json ก่อน (สร้างด้วย: python -m app.cli create-device --name gate-1)")
+        sys.exit(t("[x] ยังไม่ได้ตั้งค่าเครื่อง รันตัวติดตั้งอีกครั้ง", "[x] Scanner not set up yet: run the installer again"))
 
     detector, recognizer = Detector(cfg.det_width), Recognizer()
     results: queue.Queue = queue.Queue()
@@ -217,15 +219,15 @@ def main() -> None:
                     verify=cfg.http_verify())
     uplink.start()
     liveness = LivenessChecker() if cfg.liveness != "off" else None
-    print(f"[i] กันรูปปลอม (liveness): {cfg.liveness}  เกณฑ์ {cfg.thresholds.liveness_min}")
+    print(t(f"[i] กันรูปปลอม (liveness): {cfg.liveness}  เกณฑ์ {cfg.thresholds.liveness_min}", f"[i] Liveness: {cfg.liveness}  threshold {cfg.thresholds.liveness_min}"))
     engine = ScanEngine(cfg, detector, recognizer, initial_gallery(uplink, Recognizer.MODEL_VERSION), liveness)
     GalleryRefresher(uplink, engine, Recognizer.MODEL_VERSION, cfg.gallery_refresh_s).start()
     if uplink.pending():
-        print(f"[i] มี event ค้างในคิว {uplink.pending()} รายการ จะส่งเมื่อเชื่อมต่อได้")
+        print(t(f"[i] มีรายการค้างส่ง {uplink.pending()} รายการ จะส่งเมื่อเชื่อมต่อได้", f"[i] {uplink.pending()} records waiting, they will be sent when the server is reachable"))
 
     cap = open_camera(cfg.camera, cfg.width, cfg.height, cfg.fps, cfg.backend)
     if not cap.isOpened():
-        sys.exit(f"[x] เปิดกล้อง {cfg.camera} ไม่ได้")
+        sys.exit(t(f"[x] เปิดกล้อง {cfg.camera} ไม่ได้ ตรวจสายกล้อง หรือปิดโปรแกรมอื่นที่ใช้กล้องอยู่", f"[x] Cannot open camera {cfg.camera}: check the cable or close other programs using the camera"))
     grabber = FrameGrabber(cap, lambda: open_camera(cfg.camera, cfg.width, cfg.height, cfg.fps, cfg.backend))
     grabber.start()
 

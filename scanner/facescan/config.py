@@ -6,6 +6,7 @@ import os
 from dataclasses import asdict, dataclass, field, fields
 from datetime import time
 from pathlib import Path
+from .lang import t
 
 ROOT = Path(__file__).resolve().parent.parent
 # FS_SCANNER_DATA / FS_SCANNER_CONFIG: แยกข้อมูลชุดทดสอบออกจากเครื่องจริง
@@ -88,7 +89,7 @@ class Config:
 def load_config(path: Path | None = None) -> Config:
     path = path or Path(os.getenv("FS_SCANNER_CONFIG") or ROOT / "config.json")
     if not path.exists():
-        raise SystemExit(f"[x] ไม่พบ {path} - คัดลอก config.example.json เป็น config.json แล้วใส่ device_token")
+        raise SystemExit(t(f"[x] ไม่พบ {path} รันตัวติดตั้งก่อน", f"[x] {path} not found: run the installer first"))
     raw = json.loads(path.read_text(encoding="utf-8"))
     th = Thresholds(**{k: v for k, v in raw.pop("thresholds", {}).items()
                        if k in {f.name for f in fields(Thresholds)}})
@@ -98,7 +99,7 @@ def load_config(path: Path | None = None) -> Config:
         print(f"[!] config.json มีค่าที่ไม่รู้จัก: {sorted(unknown)}")
     cfg = Config(**{k: v for k, v in raw.items() if k in known}, thresholds=th)
     if cfg.api_url.startswith("https://") and not cfg.ca_file():
-        print(f"[!] ไม่พบไฟล์ใบรับรองของโรงเรียน วางไฟล์ ca.crt ของเซิร์ฟเวอร์ไว้ที่ {DATA_DIR / 'server-ca.crt'}")
+        print(t("[!] ไม่พบใบรับรองของเซิร์ฟเวอร์ รันตัวติดตั้งอีกครั้ง", "[!] Server certificate missing: run the installer again") + f" ({DATA_DIR / 'server-ca.crt'})")
     if cfg.api_url.startswith("http://") and not cfg.api_url.startswith(("http://127.0.0.1", "http://localhost")):
         print("[!] api_url เป็น http: รหัสเครื่องสแกนส่งผ่านเครือข่ายแบบไม่เข้ารหัส ควรใช้ https")
     if cfg.liveness not in LIVENESS_MODES:

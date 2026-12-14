@@ -19,6 +19,8 @@ from dataclasses import replace
 
 import cv2
 import httpx
+
+from facescan.lang import t
 import numpy as np
 
 from facescan.camera import FrameGrabber, open_camera
@@ -48,35 +50,35 @@ def main() -> None:
 
     for left in (2, 1, 0):  # เซิร์ฟเวอร์ล็อกเองถ้าผิด 5 ครั้ง
         r = http.post(f"{api}/auth/login", json={"username": args.username,
-                                                   "password": getpass.getpass(f"รหัสผ่าน {args.username} (พิมพ์แล้วไม่แสดงบนจอ): ")})
+                                                   "password": getpass.getpass(t(f"รหัสผ่าน {args.username} (พิมพ์แล้วไม่แสดงบนจอ): ", f"Password for {args.username} (hidden while typing): "))})
         if r.status_code == 200:
             break
         if r.status_code != 401 or not left:
-            sys.exit(f"[x] เข้าสู่ระบบไม่ได้: {r.text}")
-        print(f"[!] ชื่อผู้ใช้หรือรหัสผ่านไม่ถูก ลองใหม่ได้อีก {left} ครั้ง")
+            sys.exit(t(f"[x] เข้าสู่ระบบไม่ได้: {r.text}", f"[x] Login failed: {r.text}"))
+        print(t(f"[!] ชื่อผู้ใช้หรือรหัสผ่านไม่ถูก ลองใหม่ได้อีก {left} ครั้ง", f"[!] Wrong username or password, {left} tries left"))
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
 
     students = http.get(f"{api}/admin/students", headers=h).json()
     st = next((s for s in students if s["student_code"] == args.student_code), None)
     if st is None:
-        sys.exit(f"[x] ไม่พบนักเรียนรหัส {args.student_code}")
+        sys.exit(t(f"[x] ไม่พบนักเรียนรหัส {args.student_code}", f"[x] No student with code {args.student_code}"))
     sid = st["id"]
-    print(f"[i] นักเรียน: {st['student_code']} {st['first_name']} {st['last_name']}")
+    print(t("[i] นักเรียน: ", "[i] Student: ") + f"{st['student_code']} {st['first_name']} {st['last_name']}")
 
     consent = http.get(f"{api}/admin/students/{sid}/consent", headers=h).json()
     if not consent["active"]:
         if not args.record_consent:
-            sys.exit("[x] ยังไม่มีความยินยอม - ได้แบบฟอร์มแล้วให้รันใหม่พร้อม --record-consent GUARDIAN --consent-doc <เลขที่>")
+            sys.exit(t("[x] ยังไม่มีความยินยอม ได้ใบยินยอมแล้วให้ใส่เลขที่ใบยินยอมตอนลงทะเบียน", "[x] No consent recorded: enter the consent form number when enrolling"))
         http.post(f"{api}/admin/students/{sid}/consent", headers=h,
                   json={"granted_by": args.record_consent, "document_ref": args.consent_doc}).raise_for_status()
-        print("[i] บันทึกความยินยอมแล้ว")
+        print(t("[i] บันทึกความยินยอมแล้ว", "[i] Consent recorded"))
     if consent["template_count"]:
-        print(f"[!] มีข้อมูลใบหน้าเดิม {consent['template_count']} ชุด - จะถูกแทนที่")
+        print(t(f"[!] มีข้อมูลใบหน้าเดิม {consent['template_count']} ชุด จะถูกแทนที่", f"[!] {consent['template_count']} existing face samples will be replaced"))
 
     detector, recognizer = Detector(cfg.det_width), Recognizer()
     cap = open_camera(cfg.camera, cfg.width, cfg.height, cfg.fps, cfg.backend)
     if not cap.isOpened():
-        sys.exit(f"[x] เปิดกล้อง {cfg.camera} ไม่ได้")
+        sys.exit(t(f"[x] เปิดกล้อง {cfg.camera} ไม่ได้ ตรวจสายกล้อง หรือปิดโปรแกรมอื่นที่ใช้กล้องอยู่", f"[x] Cannot open camera {cfg.camera}: check the cable or close other programs using the camera"))
     grab = FrameGrabber(cap, lambda: open_camera(cfg.camera, cfg.width, cfg.height, cfg.fps, cfg.backend))
     grab.start()
     th = replace(th, yaw_max=YAW_MAX)  # ตั้งใจให้หันหน้า จึงรับมุมกว้างกว่าตอนสแกน
@@ -141,16 +143,16 @@ def main() -> None:
         display.close()
 
     if not send:
-        print("[i] ยกเลิก ไม่ได้ส่งข้อมูล")
+        print(t("[i] ยกเลิก ไม่ได้ส่งข้อมูล", "[i] Cancelled, nothing was sent"))
         return
     body = {"model_version": Recognizer.MODEL_VERSION,
             "embeddings": [base64.b64encode(e.astype(np.float32).tobytes()).decode() for e, _, _ in guide.kept],
             "quality_scores": [s for _, s, _ in guide.kept]}
     r = http.post(f"{api}/admin/students/{sid}/face-templates", headers=h, json=body)
     if r.status_code != 201:
-        sys.exit(f"[x] ส่งไม่สำเร็จ: {r.status_code} {r.text}")
+        sys.exit(t("[x] ส่งไม่สำเร็จ: ", "[x] Upload failed: ") + f"{r.status_code} {r.text}")
     out = r.json()
-    print(f"[OK] บันทึก {out['stored']} ชุด (แทนที่ของเดิม {out['replaced']})")
+    print(t(f"[OK] บันทึก {out['stored']} ชุด (แทนที่ของเดิม {out['replaced']})", f"[OK] Saved {out['stored']} samples (replaced {out['replaced']})"))
     for w in out["warnings"]:
         print(f"[!] {w}")
 

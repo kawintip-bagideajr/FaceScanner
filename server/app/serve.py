@@ -44,16 +44,16 @@ def main() -> None:
     if paths and (why := refresh_reason(settings.data_dir)):
         # ใช้ผู้ออกใบรับรองเดิม เครื่องครูที่ติดตั้งไว้แล้วไม่ต้องทำอะไรเพิ่ม
         make_certs(settings.data_dir)
-        print(f"[OK] ออกใบรับรองเครื่องใหม่ให้อัตโนมัติ ({why})")
+        print(f"[OK] Server certificate renewed automatically ({why})")
     if paths:
-        print(f"[OK] https เปิดแล้ว ครูเข้าเว็บได้ที่:")
+        print("[OK] FaceScanner is running. Teachers open:")
         for h in [socket.gethostname()] + lan_addresses():
             print(f"       https://{h}:{args.port}")
         uvicorn.run("app.main:app", host=args.host, port=args.port, log_config=log_config,
                     ssl_certfile=str(paths[0]), ssl_keyfile=str(paths[1]))
     else:
-        print("[!] กำลังใช้ http: รหัสผ่านและข้อมูลส่งผ่านเครือข่ายแบบไม่เข้ารหัส")
-        print("    สร้างใบรับรองด้วย  python -m app.cli make-cert  แล้วเปิดใหม่")
+        print("[!] Using plain http: passwords and data are not encrypted on the network")
+        print("    Create a certificate with: python -m app.cli make-cert   then restart")
         uvicorn.run("app.main:app", host=args.host, port=args.port, log_config=log_config)
 
 
