@@ -188,7 +188,6 @@ def setup_token(cfg: dict, base: str) -> str:
 
 # ------------------------------------------------------------ 3. กล้อง
 def setup_camera(cfg: dict) -> int:
-    import cv2
 
     from facescan.camera import open_camera
     say(t("\n3) กล้อง", "\n3) Camera"))
@@ -208,33 +207,19 @@ def setup_camera(cfg: dict) -> int:
                "No camera found. Check the camera is plugged in and no other program is using it (Zoom, Teams, an open scanner window)"))
     for i, w, h in found:
         say(t(f"   กล้อง {i}: {w}x{h}", f"   Camera {i}: {w}x{h}"))
-    say(t("   จะเปิดภาพจากกล้องให้ดูทีละตัว: กด y ถ้าเป็นกล้องที่จะใช้ที่ประตู, กด n ดูตัวถัดไป",
-          "   Each camera will open in a window: press y to use it at the gate, n for the next one"))
-    while True:
-        for i, w, h in sorted(found, key=lambda f: -f[1] * f[2]):  # ความละเอียดสูงสุดก่อน (มักเป็นกล้อง USB)
-            cap = open_camera(i, cfg.get("width", 1920), cfg.get("height", 1080), cfg.get("fps", 30), cfg.get("backend", "dshow"))
-            win = f"Camera {i}  -  y = use this camera   n = next"
-            cv2.namedWindow(win, cv2.WINDOW_NORMAL)
-            cv2.resizeWindow(win, 960, 540)
-            choice = None
-            while choice is None:
-                ok, frame = cap.read()
-                if ok:
-                    cv2.imshow(win, cv2.flip(frame, 1))
-                k = cv2.waitKey(30) & 0xFF
-                if k in (ord("y"), ord("Y"), 13):
-                    choice = True
-                elif k in (ord("n"), ord("N"), 27) or cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
-                    choice = False
-            cap.release()
-            cv2.destroyAllWindows()
-            if choice:
-                say(t(f"   [OK] ใช้กล้อง {i} ({w}x{h})", f"   [OK] Using camera {i} ({w}x{h})"))
-                if w < 1280:
-                    say(t("   [!] กล้องนี้ความละเอียดต่ำ ใช้ทดลองได้ แต่ที่ประตูจริงควรใช้กล้อง Full HD",
-                          "   [!] Low resolution camera: fine for testing, use a Full HD camera at the gate"))
-                return i
-        say(t("   ยังไม่ได้เลือกกล้อง วนดูใหม่อีกรอบ", "   No camera chosen, showing them again"))
+    say(t("   >>> ดูที่หน้าต่างกล้องที่เปิดขึ้นมา แล้วคลิกปุ่มสีเขียว 'ใช้กล้องนี้' <<<",
+          "   >>> Look at the camera window that opens and click the green button (or press Y) <<<"))
+    from facescan.camera_picker import pick
+    found.sort(key=lambda f: -f[1] * f[2])  # ความละเอียดสูงสุดก่อน (มักเป็นกล้อง USB)
+    i = pick(found, lambda n: open_camera(n, cfg.get("width", 1920), cfg.get("height", 1080),
+                                          cfg.get("fps", 30), cfg.get("backend", "dshow")))
+    w = next(f[1] for f in found if f[0] == i)
+    h = next(f[2] for f in found if f[0] == i)
+    say(t(f"   [OK] ใช้กล้อง {i} ({w}x{h})", f"   [OK] Using camera {i} ({w}x{h})"))
+    if w < 1280:
+        say(t("   [!] กล้องนี้ความละเอียดต่ำ ใช้ทดลองได้ แต่ที่ประตูจริงควรใช้กล้อง Full HD",
+              "   [!] Low resolution camera: fine for testing, use a Full HD camera at the gate"))
+    return i
 
 
 # ------------------------------------------------------------ 4. ปุ่มลัด
